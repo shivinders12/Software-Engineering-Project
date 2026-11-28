@@ -1,0 +1,15 @@
+{
+  "name": "battify-prototype-2",
+  "version": "2.0.0",
+  "description": "Prototype 2 - Battify Multi-Role Operations, Authentication, Field Verification & Smart Recommendation Platform",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.21.2",
+    "firebase-admin": "^14.5.1"
+  }
+}

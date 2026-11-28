@@ -1,0 +1,17 @@
+{
+  "name": "Battify",
+  "short_name": "Battify",
+  "description": "On-Demand Battery Delivery, Installation & Scrap Buyback",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f9fafb",
+  "theme_color": "#16a34a",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

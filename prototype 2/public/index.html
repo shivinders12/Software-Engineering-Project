@@ -1,0 +1,900 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
+  <meta name="theme-color" content="#16a34a"/>
+  <meta name="apple-mobile-web-app-capable" content="yes"/>
+  <meta name="mobile-web-app-capable" content="yes"/>
+  <link rel="manifest" href="/manifest.json"/>
+  <link rel="icon" type="image/svg+xml" href="/icon.svg"/>
+  <title>Battify</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <link rel="stylesheet" href="style.css">
+  <script>
+    if (!localStorage.getItem('battify_token') || !localStorage.getItem('battify_user')) {
+      window.location.replace('/login.html');
+    }
+  </script>
+</head>
+<body>
+  <div id="toast-container" class="toast-container"></div>
+
+  <!-- =========================================================
+       TOP NAVIGATION
+  ========================================================= -->
+  <nav class="topnav">
+    <div class="topnav-inner">
+      <a class="logo" href="/">
+        <svg class="logo-mark" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="2" y="7" width="17" height="10" rx="2"/>
+          <path d="M22 11v2" stroke-linecap="round"/>
+          <rect x="5" y="10" width="8" height="4" rx="1" fill="#16a34a" stroke="none"/>
+        </svg>
+        <span class="logo-name">Battify</span>
+      </a>
+
+      <div class="nav-user">
+        <span class="nav-user-plain" id="nav-user-name">Aditi Verma</span>
+        <span class="nav-sep" aria-hidden="true"></span>
+        <button class="btn-signout" id="btn-signout" type="button">Sign out</button>
+      </div>
+    </div>
+  </nav>
+
+  <!-- =========================================================
+       BOOKING MODAL
+  ========================================================= -->
+  <div class="modal-overlay" id="order-modal" style="display:none;">
+    <div class="modal-box modal-lg">
+      <div class="modal-header">
+        <div>
+          <h3 id="modal-battery-title">Book Battery</h3>
+          <p class="modal-sub" id="modal-battery-specs"></p>
+        </div>
+        <button class="modal-close" id="btn-close-order-modal">
+          <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <form id="order-form">
+        <div class="form-cols">
+          <div>
+            <div class="field-group">
+              <label class="field-label">Your Name</label>
+              <input type="text" class="field-input" id="order-name" placeholder="Full name" required>
+            </div>
+            <div class="field-group">
+              <label class="field-label">Phone Number</label>
+              <input type="tel" class="field-input" id="order-phone" placeholder="+91 98765 43210" required>
+            </div>
+            <div class="field-group">
+              <label class="field-label">Delivery Address & Map Pin</label>
+              <input type="text" class="field-input" id="order-address" placeholder="House no., sector, city" required>
+              <div class="addr-actions">
+                <button type="button" class="btn-outline-sm" id="btn-find-pin">Find Pin</button>
+                <button type="button" class="btn-outline-sm" id="btn-use-gps">Use My GPS</button>
+                <a class="gmap-preview-link" id="order-gmap-preview" href="#" target="_blank" rel="noopener" style="display:none;">Google Maps ↗</a>
+              </div>
+              <div id="order-map" class="order-map"></div>
+              <div class="pin-status" id="order-pin-status">Tap map or use GPS to drop exact delivery pin</div>
+            </div>
+            <div class="field-group">
+              <label class="field-label">Delivery Slot</label>
+              <select class="field-select" id="order-slot">
+                <option>Urgent 2-Hour Delivery</option>
+                <option>Morning Slot (9 AM – 12 PM)</option>
+                <option>Afternoon Slot (1 PM – 5 PM)</option>
+                <option>Evening Slot (5 PM – 8 PM)</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <div class="price-card">
+              <div class="price-row">
+                <span>Battery Price</span>
+                <strong id="modal-battery-price">₹0</strong>
+              </div>
+              <div class="price-row rebate-row" id="row-discount" style="display:none;">
+                <span>Trade-In Rebate</span>
+                <strong class="text-green" id="modal-rebate-amount">– ₹0</strong>
+              </div>
+              <div class="price-row total-row">
+                <span>Net Payable</span>
+                <strong class="price-total" id="modal-price-total">₹0</strong>
+              </div>
+            </div>
+
+            <div class="toggle-row" style="margin-top: 16px;">
+              <label class="toggle-label">
+                <input type="checkbox" id="order-tradein" class="toggle-check">
+                <div class="toggle-pill"></div>
+                <span>Trade in my old battery</span>
+              </label>
+            </div>
+
+            <div class="tradein-fields" id="tradein-fields" style="display:none; margin-top:12px;">
+              <div class="field-group">
+                <label class="field-label">Old Battery Type</label>
+                <select class="field-select" id="tradein-type">
+                  <option value="CAR">Car Battery</option>
+                  <option value="TRACTOR">Tractor Battery</option>
+                  <option value="INVERTER">Inverter Battery</option>
+                  <option value="COMMERCIAL">Commercial Battery</option>
+                </select>
+              </div>
+              <div class="field-group">
+                <label class="field-label">Condition</label>
+                <select class="field-select" id="tradein-cond">
+                  <option value="A">Grade A — Intact (100%)</option>
+                  <option value="B">Grade B — Worn (85%)</option>
+                  <option value="C">Grade C — Damaged (65%)</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div style="margin-top: 20px; display:flex; gap:10px; justify-content:flex-end;">
+          <button type="button" class="btn-outline" id="btn-cancel-order">Cancel</button>
+          <button type="submit" class="btn-green">Confirm Booking</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       ASSIGN TECHNICIAN MODAL (ADMIN)
+  ========================================================= -->
+  <div class="modal-overlay" id="assign-modal" style="display:none;">
+    <div class="modal-box">
+      <div class="modal-header">
+        <div>
+          <h3>Assign Technician</h3>
+          <p class="modal-sub" id="assign-order-summary">—</p>
+        </div>
+        <button class="modal-close" id="btn-close-assign-modal">
+          <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div id="assign-error" class="inline-alert" style="display:none;"></div>
+      <div id="assign-tech-list" class="assign-tech-list"></div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MONITOR ORDER MODAL (ADMIN)
+  ========================================================= -->
+  <div class="modal-overlay" id="monitor-modal" style="display:none;">
+    <div class="modal-box modal-lg">
+      <div class="modal-header">
+        <div>
+          <h3 id="monitor-order-title">Order Monitoring</h3>
+          <p class="modal-sub" id="monitor-order-sub">—</p>
+        </div>
+        <button class="modal-close" id="btn-close-monitor-modal">
+          <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="monitor-tech-card" id="monitor-tech-card">
+        <div>
+          <div class="mt-label">Assigned Technician</div>
+          <div class="mt-name" id="monitor-tech-name">—</div>
+          <div class="mt-phone" id="monitor-tech-phone">—</div>
+        </div>
+        <a class="btn-green-sm" id="monitor-call-btn" href="#">Call Technician</a>
+      </div>
+
+      <div class="monitor-progress" id="monitor-stepper"></div>
+
+      <div class="monitor-grid">
+        <div class="monitor-stat">
+          <span class="ms-label">Delivery Location</span>
+          <span class="ms-val" id="monitor-address">—</span>
+        </div>
+        <div class="monitor-stat">
+          <span class="ms-label">Customer</span>
+          <span class="ms-val" id="monitor-customer">—</span>
+        </div>
+        <div class="monitor-stat">
+          <span class="ms-label">Voltage Check</span>
+          <span class="ms-val" id="monitor-voltage">Pending</span>
+        </div>
+        <div class="monitor-stat">
+          <span class="ms-label">Serial Number</span>
+          <span class="ms-val" id="monitor-serial">Awaiting scan</span>
+        </div>
+      </div>
+
+      <div style="margin-top:16px;">
+        <div class="ms-label" style="margin-bottom:8px;">Activity Log</div>
+        <div class="monitor-history" id="monitor-history"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       INVOICE & WARRANTY CERTIFICATE MODAL
+  ========================================================= -->
+  <div class="modal-overlay" id="doc-modal" style="display:none;">
+    <div class="modal-box modal-lg">
+      <div class="modal-header no-print">
+        <div>
+          <h3 id="doc-modal-title">Document</h3>
+          <p class="modal-sub" id="doc-modal-sub">—</p>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <button class="btn-green-sm" id="btn-print-doc" type="button">Print / Save PDF</button>
+          <button class="modal-close" id="btn-close-doc-modal">
+            <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+          </button>
+        </div>
+      </div>
+      <div id="doc-body" class="printable-doc"></div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       ADD / EDIT BATTERY SKU MODAL (ADMIN)
+  ========================================================= -->
+  <div class="modal-overlay" id="battery-modal" style="display:none;">
+    <div class="modal-box">
+      <div class="modal-header">
+        <div>
+          <h3 id="bat-modal-title">Add Battery SKU</h3>
+          <p class="modal-sub">Manage warehouse catalogue &amp; stock</p>
+        </div>
+        <button class="modal-close" id="btn-close-bat-modal">
+          <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <form id="battery-form">
+        <div class="scrap-fields">
+          <div class="field-group">
+            <label class="field-label">Brand</label>
+            <input type="text" class="field-input" id="bat-brand" placeholder="Amaron" required>
+          </div>
+          <div class="field-group">
+            <label class="field-label">Model Name</label>
+            <input type="text" class="field-input" id="bat-model" placeholder="PRO DIN55" required>
+          </div>
+        </div>
+        <div class="scrap-fields">
+          <div class="field-group">
+            <label class="field-label">Category</label>
+            <select class="field-select" id="bat-cat">
+              <option value="CAR">CAR</option>
+              <option value="BIKE">BIKE</option>
+              <option value="INVERTER">INVERTER</option>
+              <option value="TRACTOR">TRACTOR</option>
+              <option value="COMMERCIAL">COMMERCIAL</option>
+            </select>
+          </div>
+          <div class="field-group">
+            <label class="field-label">Casing Code</label>
+            <input type="text" class="field-input" id="bat-casing" placeholder="DIN55" required>
+          </div>
+        </div>
+        <div class="scrap-fields">
+          <div class="field-group">
+            <label class="field-label">Capacity (Ah)</label>
+            <input type="number" class="field-input" id="bat-ah" placeholder="55" required>
+          </div>
+          <div class="field-group">
+            <label class="field-label">Warranty (Months)</label>
+            <input type="number" class="field-input" id="bat-warranty" value="48" required>
+          </div>
+        </div>
+        <div class="scrap-fields">
+          <div class="field-group">
+            <label class="field-label">Price (₹)</label>
+            <input type="number" class="field-input" id="bat-price" placeholder="6499" required>
+          </div>
+          <div class="field-group">
+            <label class="field-label">Stock Units</label>
+            <input type="number" class="field-input" id="bat-stock" value="10" required>
+          </div>
+        </div>
+        <div class="field-group">
+          <label class="field-label">Compatible Models (comma separated)</label>
+          <input type="text" class="field-input" id="bat-compat" placeholder="Swift, Baleno, i20">
+        </div>
+        <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:16px;">
+          <button type="button" class="btn-outline" id="btn-cancel-bat-modal">Cancel</button>
+          <button type="submit" class="btn-green" id="btn-save-bat">Save Battery</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       CREATE TECHNICIAN ID MODAL (ADMIN)
+  ========================================================= -->
+  <div class="modal-overlay" id="technician-modal" style="display:none;">
+    <div class="modal-box modal-sm">
+      <div class="modal-head">
+        <div>
+          <h3>Create Technician ID</h3>
+          <p class="modal-sub">Register a new field technician login &amp; dispatch ID</p>
+        </div>
+        <button class="modal-close" id="btn-close-tech-modal" type="button">✕</button>
+      </div>
+      <form id="technician-form" class="modal-body" style="padding:18px 20px;">
+        <div class="field-group">
+          <label class="field-label">Full Name</label>
+          <input type="text" class="field-input" id="tech-create-name" placeholder="e.g. Rajesh Kumar" required>
+        </div>
+        <div class="field-group">
+          <label class="field-label">Email (Login ID)</label>
+          <input type="email" class="field-input" id="tech-create-email" placeholder="e.g. rajesh@battify.local" required>
+        </div>
+        <div class="scrap-fields">
+          <div class="field-group">
+            <label class="field-label">Phone Number</label>
+            <input type="tel" class="field-input" id="tech-create-phone" placeholder="+91 98000 00000">
+          </div>
+          <div class="field-group">
+            <label class="field-label">Role Title</label>
+            <input type="text" class="field-input" id="tech-create-title" value="Field Technician" placeholder="Field Technician">
+          </div>
+        </div>
+        <div class="field-group">
+          <label class="field-label">Password (min 6 chars)</label>
+          <input type="password" class="field-input" id="tech-create-password" placeholder="Enter password" minlength="6" required>
+        </div>
+        <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:16px;">
+          <button type="button" class="btn-outline" id="btn-cancel-tech-modal">Cancel</button>
+          <button type="submit" class="btn-green" id="btn-save-tech">Create Technician ID</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       VIEW: ADMIN
+  ========================================================= -->
+  <main id="view-admin" class="view active">
+    <div class="container">
+
+      <!-- Page header -->
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">Operations Dashboard</h1>
+          <p class="page-sub">Patiala Regional Hub · <span id="admin-date"></span></p>
+        </div>
+      </div>
+
+      <!-- New order notification banner -->
+      <div class="admin-alert-banner" id="admin-new-order-banner" style="display:none;">
+        <div class="aab-left">
+          <span class="aab-dot"></span>
+          <div>
+            <strong id="aab-title">New order received</strong>
+            <span class="aab-desc" id="aab-desc">—</span>
+          </div>
+        </div>
+        <button class="btn-green-sm" id="btn-aab-assign" type="button">Assign Technician →</button>
+      </div>
+
+      <!-- KPI Cards -->
+      <div class="kpi-row">
+        <div class="kpi-card">
+          <div class="kpi-label">Total Orders</div>
+          <div class="kpi-value" id="kpi-total">—</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Active / In-Transit</div>
+          <div class="kpi-value kpi-blue" id="kpi-active">—</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Completed</div>
+          <div class="kpi-value kpi-green" id="kpi-completed">—</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Gross Revenue</div>
+          <div class="kpi-value kpi-green" id="kpi-revenue">—</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Scrap Diverted</div>
+          <div class="kpi-value" id="kpi-scrap">— kg</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Low Stock SKUs</div>
+          <div class="kpi-value kpi-orange" id="kpi-lowstock">—</div>
+        </div>
+      </div>
+
+      <!-- Orders table -->
+      <div class="section-card" style="margin-top: 24px;">
+        <div class="section-header" style="flex-wrap:wrap;gap:10px;">
+          <h2 class="section-title">Orders &amp; History</h2>
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <input type="search" id="admin-order-search" class="field-input search-input" placeholder="Search order #, customer, phone…">
+            <div class="category-pills" id="admin-order-filters">
+              <button class="cat-pill active" data-filter="ALL">All</button>
+              <button class="cat-pill" data-filter="ACTIVE">Active</button>
+              <button class="cat-pill" data-filter="COMPLETED">Completed History</button>
+            </div>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Order ID</th>
+                <th>Customer</th>
+                <th>Battery</th>
+                <th>Slot</th>
+                <th>Technician</th>
+                <th>Status</th>
+                <th>Amount</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="admin-orders-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Inventory table -->
+      <div class="section-card" style="margin-top: 20px;">
+        <div class="section-header" style="flex-wrap:wrap;gap:10px;">
+          <div>
+            <h2 class="section-title">Warehouse Inventory</h2>
+            <span class="section-sub">Atomic stock verification active</span>
+          </div>
+          <button class="btn-green-sm" id="btn-add-battery" type="button">+ Add Battery</button>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Brand & Model</th>
+                <th>Category</th>
+                <th>Capacity</th>
+                <th>Casing</th>
+                <th>Price</th>
+                <th>Stock</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="admin-inventory-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Field Technicians table -->
+      <div class="section-card" style="margin-top: 20px;">
+        <div class="section-header" style="flex-wrap:wrap;gap:10px;">
+          <div>
+            <h2 class="section-title">Field Technicians</h2>
+            <span class="section-sub">Create technician login IDs and monitor dispatch availability</span>
+          </div>
+          <button class="btn-green-sm" id="btn-create-tech" type="button">+ Create Technician ID</button>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Tech ID</th>
+                <th>Name</th>
+                <th>Email</th>
+                <th>Phone</th>
+                <th>Role</th>
+                <th>Availability</th>
+              </tr>
+            </thead>
+            <tbody id="admin-technicians-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+    </div>
+  </main>
+
+  <!-- =========================================================
+       VIEW: TECHNICIAN
+  ========================================================= -->
+  <main id="view-technician" class="view">
+    <div class="container">
+
+      <!-- Tech identity bar -->
+      <div class="tech-identity">
+        <div class="tech-id-left">
+          <div class="tech-avatar" id="tech-av">VS</div>
+          <div>
+            <div class="tech-name" id="tech-name-display">Vikram Singh</div>
+            <div class="tech-role-label">Senior Field Technician · Patiala Dispatch Unit</div>
+          </div>
+        </div>
+        <div class="tech-status-pill">
+          <span class="status-dot active-dot"></span>
+          Shift Active
+        </div>
+      </div>
+
+      <div class="tech-layout">
+        <!-- Left: Job queue -->
+        <div class="tech-queue-panel">
+          <div class="panel-header">
+            <span class="panel-title">Assigned Jobs</span>
+            <span class="panel-count" id="tech-queue-count">0 jobs</span>
+          </div>
+          <div id="tech-order-list" class="job-list"></div>
+        </div>
+
+        <!-- Right: Job station -->
+        <div class="tech-station-panel" id="tech-job-station">
+          <div id="tech-empty-state" class="empty-state">
+            <svg width="40" height="40" fill="none" stroke="#d1d5db" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+            <p>Select a job from the queue to begin</p>
+          </div>
+
+          <div id="tech-active-job-details" style="display:none;">
+            <div class="job-detail-header">
+              <div>
+                <div class="job-order-num" id="tech-job-ordernum">—</div>
+                <div class="job-customer" id="tech-job-customer">—</div>
+                <div class="job-address" id="tech-job-address">—</div>
+                <a class="gmap-nav-link" id="btn-tech-gmap-nav" href="#" target="_blank" rel="noopener">Open in Google Maps ↗</a>
+              </div>
+              <span class="status-badge" id="tech-job-status-pill">Assigned</span>
+            </div>
+
+            <!-- Trip buttons -->
+            <div class="tech-journey-hint" id="tech-journey-hint">Step 1: Start your journey to the customer's location.</div>
+            <div class="action-buttons">
+              <button class="btn-outline-sm" id="btn-tech-dispatched">
+                <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6"/></svg>
+                Start Journey
+              </button>
+              <button class="btn-outline-sm" id="btn-tech-delivered">
+                <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                Mark Arrived
+              </button>
+            </div>
+
+            <!-- Voltage meter -->
+            <div class="station-section">
+              <div class="station-label">
+                <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                Multimeter Resting Voltage
+              </div>
+              <div class="voltage-display">
+                <span class="voltage-num" id="tech-dial-reading">—</span>
+                <span class="voltage-unit">V DC</span>
+                <span class="voltage-status" id="tech-dial-status">Enter reading below</span>
+              </div>
+              <input type="number" step="0.01" min="9" max="16" id="tech-voltage-input"
+                class="field-input" placeholder="e.g. 12.65" oninput="updateTechDial()" style="margin-top:8px;">
+            </div>
+
+            <!-- Serial capture -->
+            <div class="station-section">
+              <div class="station-label">
+                <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8H3m2 0V6m2 2v2m0-2h2m6-4h4m-4 4h.01M9 16H5a2 2 0 00-2 2v2"/></svg>
+                Manufacturer Serial Number
+              </div>
+              <input type="text" id="tech-serial-input" class="field-input mono-input"
+                placeholder="Scan barcode or type e.g. AMR-PRO-2026-9812" style="text-transform:uppercase; margin-top:8px;">
+              <div class="scanner-actions">
+                <button type="button" class="btn-outline-sm" id="btn-scan-camera">Scan with Camera</button>
+                <button type="button" class="btn-outline-sm" id="btn-scan-photo">Scan from Photo</button>
+                <button type="button" class="btn-outline-sm" id="btn-stop-camera" style="display:none;color:var(--danger);border-color:#fecaca;">Stop Camera</button>
+                <input type="file" id="tech-barcode-file" accept="image/*" capture="environment" style="display:none;">
+              </div>
+              <div id="tech-scanner-wrap" class="scanner-wrap" style="display:none;">
+                <div id="tech-scanner-reader"></div>
+              </div>
+              <div id="tech-scan-status" class="pin-status">Scan barcode via camera/photo, or type serial manually above.</div>
+            </div>
+
+            <!-- Scrap verification -->
+            <div class="station-section">
+              <div class="station-label">Scrap Battery Inspection</div>
+              <div class="scrap-fields">
+                <div class="field-group">
+                  <label class="field-label">Weight (kg)</label>
+                  <input type="number" id="tech-scrap-weight" class="field-input" value="11" oninput="updateTechScrapRebate()">
+                </div>
+                <div class="field-group">
+                  <label class="field-label">Condition</label>
+                  <select id="tech-scrap-condition" class="field-select" onchange="updateTechScrapRebate()">
+                    <option value="A">Grade A — Intact</option>
+                    <option value="B">Grade B — Worn</option>
+                    <option value="C">Grade C — Damaged</option>
+                  </select>
+                </div>
+              </div>
+              <div class="rebate-preview">
+                <span>Buyback Rebate</span>
+                <strong id="tech-confirmed-rebate">₹935</strong>
+              </div>
+            </div>
+
+            <button class="btn-green full" id="btn-certify-installation" style="margin-top:16px;">
+              Certify Installation & Complete Order
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- =========================================================
+       VIEW: CUSTOMER
+  ========================================================= -->
+  <main id="view-customer" class="view">
+
+    <!-- Hero -->
+    <div class="cust-hero">
+      <div class="container">
+        <div class="hero-inner">
+          <div>
+            <div class="hero-tag">On-Demand Battery Delivery · Patiala</div>
+            <h1 class="hero-title">Get your battery replaced<br>in under 2 hours.</h1>
+            <p class="hero-desc">OEM-matched batteries, certified installation, and scrap buyback at ₹85/kg.</p>
+          </div>
+          <div class="hero-stats">
+            <div class="hero-stat">
+              <div class="hs-value">2 hr</div>
+              <div class="hs-label">Emergency SLA</div>
+            </div>
+            <div class="hero-stat-divider"></div>
+            <div class="hero-stat">
+              <div class="hs-value">₹85</div>
+              <div class="hs-label">Scrap / kg</div>
+            </div>
+            <div class="hero-stat-divider"></div>
+            <div class="hero-stat">
+              <div class="hs-value">12.6V</div>
+              <div class="hs-label">Verified Install</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="container" style="padding-top: 24px; padding-bottom: 48px;">
+
+      <!-- Live order tracker (hidden until order placed) -->
+      <div id="customer-tracker-section" style="display:none; margin-bottom: 24px;">
+        <div class="section-card">
+          <div class="section-header">
+            <div>
+              <h2 class="section-title">Your Order</h2>
+              <p class="section-sub" id="track-battery-info">—</p>
+            </div>
+            <span class="status-badge" id="track-status-badge">Placed</span>
+          </div>
+
+          <!-- Stepper -->
+          <div class="stepper">
+            <div class="step-node" data-step="Placed"><div class="step-circle"><span>1</span></div><span class="step-label">Placed</span></div>
+            <div class="step-line"></div>
+            <div class="step-node" data-step="Confirmed"><div class="step-circle"><span>2</span></div><span class="step-label">Confirmed</span></div>
+            <div class="step-line"></div>
+            <div class="step-node" data-step="Assigned"><div class="step-circle"><span>3</span></div><span class="step-label">Assigned</span></div>
+            <div class="step-line"></div>
+            <div class="step-node" data-step="Dispatched"><div class="step-circle"><span>4</span></div><span class="step-label">Dispatched</span></div>
+            <div class="step-line"></div>
+            <div class="step-node" data-step="Delivered"><div class="step-circle"><span>5</span></div><span class="step-label">Delivered</span></div>
+            <div class="step-line"></div>
+            <div class="step-node" data-step="Installed"><div class="step-circle"><span>6</span></div><span class="step-label">Installed</span></div>
+            <div class="step-line"></div>
+            <div class="step-node" data-step="Completed"><div class="step-circle"><span>7</span></div><span class="step-label">Done</span></div>
+          </div>
+
+          <div class="tracker-meta">
+            <div class="tm-item">
+              <span class="tm-label">Order ID</span>
+              <strong class="tm-val mono-text" id="track-order-num">—</strong>
+            </div>
+            <div class="tm-item">
+              <span class="tm-label">Technician</span>
+              <strong class="tm-val" id="track-tech-name">—</strong>
+            </div>
+            <div class="tm-item">
+              <span class="tm-label">Net Payable</span>
+              <strong class="tm-val text-green" id="track-net-amount">—</strong>
+            </div>
+            <div class="tm-item">
+              <span class="tm-label">Voltage Reading</span>
+              <span class="tm-val mono-text" id="track-voltage-reading">Pending</span>
+            </div>
+            <div class="tm-item">
+              <span class="tm-label">Serial Number</span>
+              <span class="tm-val mono-text" id="track-serial-num">Awaiting scan</span>
+            </div>
+          </div>
+
+          <div class="tracker-doc-actions">
+            <button class="btn-outline-sm" id="btn-track-invoice" type="button">View Invoice</button>
+            <button class="btn-green-sm" id="btn-track-cert" type="button" style="display:none;">Warranty Certificate</button>
+            <button class="btn-outline-sm" id="btn-track-cancel" type="button" style="display:none;color:var(--danger);border-color:#fecaca;">Cancel Order</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tools tabs -->
+      <div class="tabs-wrap">
+        <button class="tab-btn active" data-tool="vehicle-finder">Vehicle Finder</button>
+        <button class="tab-btn" data-tool="inverter-calc">Inverter Calculator</button>
+        <button class="tab-btn" data-tool="scrap-calc">Scrap Buyback</button>
+        <button class="tab-btn" data-tool="order-history">Order History</button>
+      </div>
+
+      <!-- Tool: Order History -->
+      <div id="tool-order-history" class="tool-panel" style="display:none;">
+        <div class="section-card">
+          <h3 class="tool-title">My Order History</h3>
+          <p class="tool-desc">View past bookings, invoices, and warranty certificates.</p>
+          <div id="customer-history-list" class="cust-history-list"></div>
+        </div>
+      </div>
+
+      <!-- Tool: Vehicle Finder -->
+      <div id="tool-vehicle-finder" class="tool-panel active">
+        <div class="section-card">
+          <h3 class="tool-title">Step-by-Step Vehicle Battery Finder</h3>
+          <p class="tool-desc">Select your vehicle to get the OEM-spec battery recommendation.</p>
+          <div class="tool-cols">
+            <div class="field-group">
+              <label class="field-label">1. Vehicle Category</label>
+              <select id="vf-category" class="field-select">
+                <option value="CAR">Passenger Car / SUV</option>
+                <option value="TRACTOR">Agricultural Tractor</option>
+                <option value="COMMERCIAL">Commercial Truck</option>
+              </select>
+            </div>
+            <div class="field-group">
+              <label class="field-label">2. Manufacturer</label>
+              <select id="vf-make" class="field-select"></select>
+            </div>
+            <div class="field-group">
+              <label class="field-label">3. Model</label>
+              <select id="vf-model" class="field-select"></select>
+            </div>
+          </div>
+
+          <div class="oem-spec-bar">
+            <div class="oem-spec-info">
+              <span class="oem-label">OEM Spec:</span>
+              <strong id="vf-spec-title">—</strong>
+              <span class="oem-sep">·</span>
+              <span>Casing: <strong id="vf-spec-casing">—</strong></span>
+              <span class="oem-sep">·</span>
+              <span>Capacity: <strong class="text-green" id="vf-spec-ah">—</strong></span>
+            </div>
+            <button class="btn-green-sm" id="btn-vf-apply">Find Batteries →</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tool: Inverter Calc -->
+      <div id="tool-inverter-calc" class="tool-panel" style="display:none;">
+        <div class="section-card">
+          <h3 class="tool-title">Inverter Load & Backup Calculator</h3>
+          <p class="tool-desc">Adjust appliances to find the right battery capacity.</p>
+          <div class="inverter-layout">
+            <div class="slider-group">
+              <div class="slider-row">
+                <span>Ceiling Fans (75W)</span>
+                <input type="range" id="input-fans" min="0" max="8" value="3" oninput="document.getElementById('val-fans').textContent=this.value; calcInverter()">
+                <span class="slider-val" id="val-fans">3</span>
+              </div>
+              <div class="slider-row">
+                <span>LED Bulbs (10W)</span>
+                <input type="range" id="input-leds" min="0" max="20" value="6" oninput="document.getElementById('val-leds').textContent=this.value; calcInverter()">
+                <span class="slider-val" id="val-leds">6</span>
+              </div>
+              <div class="slider-row">
+                <span>TV / Monitor (120W)</span>
+                <input type="range" id="input-tvs" min="0" max="3" value="1" oninput="document.getElementById('val-tvs').textContent=this.value; calcInverter()">
+                <span class="slider-val" id="val-tvs">1</span>
+              </div>
+              <div class="slider-row">
+                <span>Fridge (200W)</span>
+                <input type="range" id="input-fridges" min="0" max="2" value="0" oninput="document.getElementById('val-fridges').textContent=this.value; calcInverter()">
+                <span class="slider-val" id="val-fridges">0</span>
+              </div>
+              <div class="slider-row">
+                <span>Backup Hours</span>
+                <input type="range" id="input-hours" min="2" max="10" value="4" oninput="document.getElementById('val-hours').textContent=this.value+'h'; calcInverter()">
+                <span class="slider-val" id="val-hours">4h</span>
+              </div>
+            </div>
+            <div class="calc-result-card">
+              <div class="cr-main">
+                <div class="cr-label">Total Load</div>
+                <div class="cr-value" id="calc-total-watts">405 W</div>
+              </div>
+              <div class="cr-grid">
+                <div>
+                  <div class="cr-sub-label">Inverter VA</div>
+                  <div class="cr-sub-val" id="calc-va">800 VA</div>
+                </div>
+                <div>
+                  <div class="cr-sub-label">Battery Required</div>
+                  <div class="cr-sub-val" id="calc-ah">150 Ah</div>
+                </div>
+                <div>
+                  <div class="cr-sub-label">Backup Time</div>
+                  <div class="cr-sub-val" id="calc-backup">4.1 hrs</div>
+                </div>
+              </div>
+              <div class="cr-rec" id="calc-recommendation">Luminous Red Charge RC 18000 (150 Ah)</div>
+              <button type="button" class="btn-green" id="btn-inverter-search" style="margin-top:12px; width:100%;">
+                Search Required Batteries →
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tool: Scrap Calc -->
+      <div id="tool-scrap-calc" class="tool-panel" style="display:none;">
+        <div class="section-card">
+          <h3 class="tool-title">Scrap Buyback Estimator</h3>
+          <p class="tool-desc">Get an instant rebate estimate for your old battery (₹85/kg base rate).</p>
+          <div class="tool-cols">
+            <div class="field-group">
+              <label class="field-label">Battery Type</label>
+              <select id="scrap-type" class="field-select" onchange="calcScrap()">
+                <option value="CAR">Car Battery (~11 kg)</option>
+                <option value="TRACTOR">Tractor Battery (~16 kg)</option>
+                <option value="INVERTER">Inverter Battery (~26 kg)</option>
+                <option value="COMMERCIAL">Commercial Battery (~22 kg)</option>
+              </select>
+            </div>
+            <div class="field-group">
+              <label class="field-label">Condition</label>
+              <select id="scrap-cond" class="field-select" onchange="calcScrap()">
+                <option value="A">Grade A — Intact (100%)</option>
+                <option value="B">Grade B — Corroded (85%)</option>
+                <option value="C">Grade C — Damaged (65%)</option>
+              </select>
+            </div>
+            <div class="field-group">
+              <label class="field-label">Custom Weight (kg, optional)</label>
+              <input type="number" id="scrap-custom-weight" class="field-input" placeholder="Leave blank for default" oninput="calcScrap()">
+            </div>
+          </div>
+          <div class="scrap-result">
+            <span>Estimated Rebate</span>
+            <strong class="scrap-amount text-green" id="scrap-rebate-display">₹935</strong>
+          </div>
+        </div>
+      </div>
+
+      <!-- Battery Catalogue -->
+      <div style="margin-top: 24px;">
+        <div class="catalogue-header" style="flex-wrap:wrap;gap:12px;">
+          <h2 class="section-title">Battery Catalogue</h2>
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <input type="search" id="battery-search" class="field-input search-input" placeholder="Search brand, model, or car…">
+            <div class="category-pills" id="category-filters">
+              <button class="cat-pill active" data-cat="ALL">All</button>
+              <button class="cat-pill" data-cat="CAR">Car</button>
+              <button class="cat-pill" data-cat="TRACTOR">Tractor</button>
+              <button class="cat-pill" data-cat="INVERTER">Inverter</button>
+              <button class="cat-pill" data-cat="COMMERCIAL">Commercial</button>
+            </div>
+          </div>
+        </div>
+        <div class="battery-grid" id="battery-grid"></div>
+      </div>
+
+    </div>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
